@@ -217,6 +217,51 @@ def test_build_standalone_market_maps_yes_and_no_tokens() -> None:
     assert market.no_price == 0.69
 
 
+def test_filter_standalone_markets_excludes_sports_tag_label() -> None:
+    benign = {
+        "question": "Will it rain in London by June?",
+        "slug": "will-it-rain-london",
+        "conditionId": "cond-rain",
+        "outcomes": '["Yes", "No"]',
+        "clobTokenIds": '["yes-rain", "no-rain"]',
+        "outcomePrices": "[0.31, 0.69]",
+        "volume": "1234",
+        "liquidity": "4321",
+        "orderMinSize": "5",
+        "endDate": _FUTURE_END_DATE,
+    }
+    sports_by_tag = {
+        **benign,
+        "question": "Will Team X lift the trophy?",
+        "slug": "team-x-trophy",
+        "conditionId": "cond-sports-tag",
+        "clobTokenIds": '["yes-sports", "no-sports"]',
+        "tags": [{"label": "Sports"}],
+    }
+    sports_by_event_category = {
+        **benign,
+        "question": "Will the champion retain the belt?",
+        "slug": "belt-retain",
+        "conditionId": "cond-sports-event",
+        "clobTokenIds": '["yes-belt", "no-belt"]',
+        "events": [{"slug": "belt-event", "category": "Sports"}],
+    }
+    crypto_by_tag_label = {
+        **benign,
+        "question": "Will the price action reverse this quarter?",
+        "slug": "price-action",
+        "conditionId": "cond-crypto",
+        "clobTokenIds": '["yes-c", "no-c"]',
+        "tags": [{"label": "Crypto"}],
+    }
+
+    filtered = filter_standalone_markets(
+        [benign, sports_by_tag, sports_by_event_category, crypto_by_tag_label]
+    )
+
+    assert [market["slug"] for market in filtered] == ["will-it-rain-london"]
+
+
 def test_filter_standalone_markets_excludes_nothing_ever_happens_titles() -> None:
     filtered = filter_standalone_markets(
         [
