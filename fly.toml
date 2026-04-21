@@ -1,0 +1,53 @@
+# Fly.io config for the Nothing Ever Happens Polymarket bot.
+#
+# IMPORTANT:
+#   - Run EXACTLY ONE machine. Two machines trading the same wallet will
+#     double-submit orders. `auto_stop_machines` is set to "off" and the
+#     process is not scaled beyond one.
+#   - `app` must be globally unique on Fly. Change it before `fly launch`.
+#   - Pick `primary_region` close to wherever you want the dashboard
+#     latency to be lowest. Region choice does not affect Polymarket.
+
+app = "nothing-ever-happens-REPLACE"
+primary_region = "lhr"      # London Heathrow. Change if you prefer.
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # Non-secret runtime flags. Start in paper mode; flip via `fly secrets set`
+  # once you are ready for live trading.
+  BOT_MODE = "paper"
+  DRY_RUN = "true"
+  LIVE_TRADING_ENABLED = "false"
+  CONFIG_PATH = "/app/config.json"
+  PORT = "8080"
+
+[processes]
+  app = "python -m bot.main"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_start_machines = true
+  auto_stop_machines = "off"
+  min_machines_running = 1
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "requests"
+    hard_limit = 50
+    soft_limit = 25
+
+  # Dashboard health endpoint. The upstream dashboard returns 200 on `/`.
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    timeout = "10s"
+    path = "/"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+  cpus = 1
