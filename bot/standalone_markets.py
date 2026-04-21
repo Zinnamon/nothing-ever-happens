@@ -129,6 +129,20 @@ EXCLUDED_TITLE_PHRASES = {
     "nothing ever happens",
 }
 
+# Exact tag / event-category labels that should trigger an immediate reject
+# regardless of any substring matching below. Values are compared
+# case-insensitively against tag labels, event categories, and market
+# `category` / `groupItemTitle` fields.
+EXCLUDED_TAG_LABELS = {
+    "sports",
+    "crypto",
+    "cryptocurrency",
+    "finance",
+    "stocks",
+    "economics",
+    "fed",
+}
+
 
 class GammaMarketFetchError(RuntimeError):
     pass
@@ -181,25 +195,52 @@ def _parse_iso_ts(value: str) -> float:
     return dt.timestamp()
 
 
-def _is_excluded_category(market: dict) -> bool:
+def _iter_tag_labels(market: dict):
     tags = market.get("tags") or []
     if isinstance(tags, str):
         try:
             tags = json.loads(tags)
         except (json.JSONDecodeError, TypeError):
             tags = [tags]
-    for tag in tags:
-        label = (
-            (tag.get("label") or tag.get("name") or "").lower()
-            if isinstance(tag, dict)
-            else str(tag).lower()
-        )
+    if isinstance(tags, list):
+        for tag in tags:
+            if isinstance(tag, dict):
+                yield (tag.get("label") or tag.get("name") or "").lower()
+            else:
+                yield str(tag).lower()
+
+    events = market.get("events") or []
+    if isinstance(events, list):
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            for field in ("category", "seriesSlug"):
+                value = event.get(field)
+                if value:
+                    yield str(value).lower()
+            event_tags = event.get("tags") or []
+            if isinstance(event_tags, list):
+                for tag in event_tags:
+                    if isinstance(tag, dict):
+                        yield (tag.get("label") or tag.get("name") or "").lower()
+                    else:
+                        yield str(tag).lower()
+
+
+def _is_excluded_category(market: dict) -> bool:
+    for label in _iter_tag_labels(market):
+        if not label:
+            continue
+        if label in EXCLUDED_TAG_LABELS:
+            return True
         for keyword in EXCLUDED_KEYWORDS:
             if keyword in label:
                 return True
 
     for field in ("groupItemTitle", "category", "question", "description"):
         value = (market.get(field) or "").lower()
+        if value in EXCLUDED_TAG_LABELS:
+            return True
         for keyword in EXCLUDED_KEYWORDS:
             if keyword in value:
                 return True
